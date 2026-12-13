@@ -41,5 +41,10 @@ public class OnClientTickEvent {
         if (Config.ENABLE_PRETRANSLATE_CONTAINERS.get()) {
             Translator.pretranslateOpenContainerIfAny();
         }
+
+        // After pretranslation, so a freshly opened container's items can join this tick's batch.
+        // Runs regardless of ENABLE_BATCH_TRANSLATION: turning it off mid-session must still drain
+        // whatever was already queued.
+        Translator.dispatchPendingTranslations();
     }
 }

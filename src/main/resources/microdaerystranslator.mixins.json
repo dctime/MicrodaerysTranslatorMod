@@ -3,9 +3,7 @@
   "required": true,
   "package": "net.github.dctime.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": [
-
-  ],
+  "mixins": [],
   "client": [
     "ftbquests.ViewQuestPanelMixin",
     "ftbquests.TextFieldMixin",
@@ -14,6 +12,7 @@
     "ftbquests.BaseScreenMixin",
     "ftbquests.CloseViewQuestButtonMixin",
     "ftbquests.PinViewQuestButtonMixin",
+    "ftbquests.PanelAccessor",
     "AdvancementWidgetMixin",
     "BetterAdvancementWidgetMixin",
     "GuiGraphicsTooltipMixin",

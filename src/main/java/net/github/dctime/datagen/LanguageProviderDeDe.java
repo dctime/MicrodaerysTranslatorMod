@@ -134,6 +134,17 @@ public class LanguageProviderDeDe extends net.neoforged.neoforge.common.data.Lan
         add(p + "include_icon.tooltip", "Sendet das Item-Symbol an unterstützte Vision-Modelle für einen besseren Übersetzungskontext.");
         add(p + "pretranslate_containers", "Behälter-Items vorab übersetzen");
         add(p + "pretranslate_containers.tooltip", "Übersetzt sichtbare Items in einem Behälter automatisch, bevor du mit der Maus darüberfährst. Kann mehr API-Anfragen verursachen.");
+        add(p + "batch_translation", "Stapelübersetzung");
+        add(p + "batch_translation.tooltip", "Bündelt mehrere wartende Texte in eine einzige KI-Anfrage und senkt so die Anfragen pro Minute deutlich. Solange aktiv, werden keine Item-Symbole gesendet.");
+        add(MicrodaerysTranslatorClient.MODID + ".hud.translating_status", "Übersetze %1$s · Wartend %2$s");
+        add(p + "scan_models", "Verfügbare Modelle scannen");
+        add(p + "scan_models.tooltip", "Listet die Modelle dieses API-Schlüssels auf und sendet jedem eine kleine Testanfrage mit einem kleinen Bild. Nur Modelle, die antworten (jetzt mit diesem Schlüssel nutzbar, inkl. Gratis-Kontingent, und bildfähig), kommen in die Modellliste, sortiert nach gemessener Antwortzeit, schnellstes zuerst. Verbraucht eine Anfrage pro Modell.");
+        add(p + "scan_models.need_key", "Zuerst einen API-Schlüssel eingeben");
+        add(p + "scan_models.listing", "Modelle werden abgerufen…");
+        add(p + "scan_models.progress", "Teste %1$s/%2$s");
+        add(p + "scan_models.error", "Scan fehlgeschlagen: %s");
+        add(p + "scan_models.none", "Kein nutzbares Modell gefunden");
+        add(p + "scan_models.done", "%s gefunden, sortiert");
         add(p + "custom_prompt", "Benutzerdefinierter Übersetzungsprompt");
         add(p + "custom_prompt.builtin", "Integrierten Prompt verwenden");
         add(p + "custom_prompt.custom", "Benutzerdefinierter Prompt");

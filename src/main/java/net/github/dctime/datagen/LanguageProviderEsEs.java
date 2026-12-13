@@ -134,6 +134,17 @@ public class LanguageProviderEsEs extends net.neoforged.neoforge.common.data.Lan
         add(p + "include_icon.tooltip", "Envía el icono del objeto a los modelos con visión compatibles para dar mejor contexto a la traducción.");
         add(p + "pretranslate_containers", "Pretraducir objetos en contenedores");
         add(p + "pretranslate_containers.tooltip", "Traduce automáticamente los objetos visibles dentro de un contenedor antes de pasar el cursor sobre ellos. Puede aumentar el número de solicitudes a la API.");
+        add(p + "batch_translation", "Traducción por lotes");
+        add(p + "batch_translation.tooltip", "Agrupa varios textos pendientes en una sola solicitud a la IA, reduciendo mucho las solicitudes por minuto. Mientras esté activada, no se envían los iconos de los objetos.");
+        add(MicrodaerysTranslatorClient.MODID + ".hud.translating_status", "Traduciendo %1$s · En cola %2$s");
+        add(p + "scan_models", "Buscar modelos disponibles");
+        add(p + "scan_models.tooltip", "Lista los modelos de esta clave de API y envía a cada uno una pequeña solicitud de prueba con una imagen pequeña. Solo los que responden (usables ahora con tu clave, nivel gratuito incluido, y capaces de leer imágenes) se añaden a la lista, ordenados por su tiempo de respuesta medido, del más rápido al más lento. Usa una solicitud por modelo.");
+        add(p + "scan_models.need_key", "Introduce primero una clave de API");
+        add(p + "scan_models.listing", "Obteniendo modelos…");
+        add(p + "scan_models.progress", "Probando %1$s/%2$s");
+        add(p + "scan_models.error", "Error al buscar: %s");
+        add(p + "scan_models.none", "No se encontró ningún modelo usable");
+        add(p + "scan_models.done", "%s encontrados, ordenados");
         add(p + "custom_prompt", "Instrucción de traducción personalizada");
         add(p + "custom_prompt.builtin", "Usar instrucción incorporada");
         add(p + "custom_prompt.custom", "Instrucción personalizada");
