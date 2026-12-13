@@ -134,6 +134,17 @@ public class LanguageProviderKoKr extends net.minecraftforge.common.data.Languag
         add(p + "include_icon.tooltip", "더 나은 번역 맥락을 위해 지원되는 비전 모델에 아이템 아이콘을 전송합니다.");
         add(p + "pretranslate_containers", "컨테이너 아이템 사전 번역");
         add(p + "pretranslate_containers.tooltip", "마우스를 올리기 전에 화면에 보이는 컨테이너 아이템을 자동으로 번역합니다. API 요청이 더 많이 사용될 수 있습니다.");
+        add(p + "batch_translation", "일괄 번역");
+        add(p + "batch_translation.tooltip", "대기 중인 여러 텍스트를 하나의 AI 요청으로 묶어 분당 요청 수를 크게 줄입니다. 켜져 있는 동안에는 아이템 아이콘을 보내지 않습니다.");
+        add(MicrodaerysTranslatorClient.MODID + ".hud.translating_status", "번역 중 %1$s · 대기 %2$s");
+        add(p + "scan_models", "사용 가능한 모델 검색");
+        add(p + "scan_models.tooltip", "이 API 키로 쓸 수 있는 모델 목록을 가져와 각 모델에 작은 이미지가 포함된 테스트 요청을 1회 보냅니다. 응답한 모델(지금 이 키로 사용 가능, 무료 등급 포함, 이미지 인식 가능)만 모델 목록에 추가하며 실제 측정한 응답 시간이 빠른 순으로 정렬합니다. 모델마다 요청 1회를 사용합니다.");
+        add(p + "scan_models.need_key", "먼저 API 키를 입력하세요");
+        add(p + "scan_models.listing", "모델 목록을 가져오는 중…");
+        add(p + "scan_models.progress", "테스트 중 %1$s/%2$s");
+        add(p + "scan_models.error", "검색 실패: %s");
+        add(p + "scan_models.none", "사용 가능한 모델이 없습니다");
+        add(p + "scan_models.done", "%s개 찾음, 정렬됨");
         add(p + "custom_prompt", "사용자 지정 번역 프롬프트");
         add(p + "custom_prompt.builtin", "내장 프롬프트 사용");
         add(p + "custom_prompt.custom", "사용자 지정 프롬프트");

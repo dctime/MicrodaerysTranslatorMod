@@ -15,6 +15,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
@@ -28,7 +29,10 @@ import net.minecraftforge.fml.loading.FMLPaths;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -208,7 +212,193 @@ public class Translator {
     public static volatile boolean screenshotTranslating = false;
 
     public static boolean isTranslating() {
-        return screenshotTranslating || !IN_FLIGHT.isEmpty();
+        return screenshotTranslating || !IN_FLIGHT.isEmpty() || getPendingCount() > 0;
+    }
+
+    /** Texts currently inside a request that has been sent (batched or not) -- the HUD's "translating" count. */
+    public static int getInFlightCount() {
+        return IN_FLIGHT.size();
+    }
+
+    /** Texts queued for the next batch but not sent yet -- the HUD's "pending" count. */
+    public static int getPendingCount() {
+        synchronized (PENDING_LOCK) {
+            return PENDING.size();
+        }
+    }
+
+    // ===================== Batch translation =====================
+    // Free API tiers limit requests per minute, not text volume, so instead of one request per
+    // tooltip line / quest paragraph / advancement title, callers only queue the text
+    // (enqueuePending) and dispatchPendingTranslations() -- run once per client tick -- packs up to
+    // BATCH_MAX_ITEMS of them into ONE request (wire format: BatchTranslationFormat).
+
+    private static final class PendingText {
+        final TranslationCacheKey key;
+        final String text;
+        final long queuedAt;
+        /** Must be sent alone: a batch it was in came back malformed / misaligned, so it's retried
+         *  through the plain one-text prompt instead of risking the same failure again. */
+        final boolean solo;
+        volatile long lastRequestedAt;
+
+        PendingText(TranslationCacheKey key, String text, boolean solo, long now) {
+            this.key = key;
+            this.text = text;
+            this.solo = solo;
+            this.queuedAt = now;
+            this.lastRequestedAt = now;
+        }
+    }
+
+    private static final Object PENDING_LOCK = new Object();
+    // insertion-ordered: oldest request goes out first
+    private static final LinkedHashMap<TranslationCacheKey, PendingText> PENDING = new LinkedHashMap<>();
+
+    /** Upper bound on texts per request -- keeps one malformed reply from costing too many retries. */
+    private static final int BATCH_MAX_ITEMS = 20;
+    /** Upper bound on source characters per request, so the reply stays well under the smallest
+     *  output cap among the adapters (AnthropicAdapter's max_tokens = 1024) even for CJK targets.
+     *  A single text longer than this still goes out, alone. */
+    private static final int BATCH_MAX_CHARS = 1200;
+    /** Wait this long after the oldest queued text before sending a not-yet-full batch: one tooltip
+     *  arrives in a single frame anyway, this also lets the next few hovered items / quest
+     *  paragraphs join the same request instead of each taking their own. */
+    private static final long BATCH_COLLECT_WINDOW_MILLIS = 300L;
+    /** Every caller re-requests its text every frame/tick while it's visible, so a queued text
+     *  nobody has asked for in this long is no longer on screen -- drop it rather than spend a
+     *  request on it (a brief hover while sweeping the mouse across an inventory, a closed chest). */
+    private static final long PENDING_EXPIRY_MILLIS = 30_000L;
+    /** After a batch the router dropped without sending anything (global peek passed, but every
+     *  provider's own RPM budget/concurrency was full), wait this long before trying again --
+     *  otherwise the batch bounces between the queue and the router every tick (20x/s), rebuilding
+     *  the prompt and logging a [DIAG] line each time. */
+    private static final long DISPATCH_BACKOFF_MILLIS = 1_000L;
+    private static volatile long nextDispatchAllowedAt = 0L;
+
+    private static void enqueuePending(TranslationCacheKey key, String text, boolean solo) {
+        long now = System.currentTimeMillis();
+        synchronized (PENDING_LOCK) {
+            PendingText existing = PENDING.get(key);
+            // a solo re-queue upgrades a plain entry; anything else just refreshes the existing one
+            // (and an existing solo entry keeps its "send alone" marker)
+            if (existing != null && (existing.solo || !solo)) {
+                existing.lastRequestedAt = now;
+                return;
+            }
+            PENDING.put(key, new PendingText(key, text, solo, now));
+        }
+    }
+
+    /** Called once per client tick (OnClientTickEvent). Sends at most one request per call. */
+    public static void dispatchPendingTranslations() {
+        List<PendingText> batch = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        synchronized (PENDING_LOCK) {
+            if (PENDING.isEmpty()) return;
+            String lang = resolveTargetLanguage();
+            // target language switched since these were queued (their prompt would be wrong) or
+            // nobody is looking at them any more -- either way not worth a request
+            PENDING.values().removeIf(p -> !p.key.lang().equals(lang) || now - p.lastRequestedAt > PENDING_EXPIRY_MILLIS);
+            if (PENDING.isEmpty()) return;
+            // same peek the direct path uses (E3): with the RPM window full the router would only
+            // drop the job, so leave everything queued until a slot frees up
+            if (!TranslationRouter.hasGlobalCapacityNow()) return;
+            if (now < nextDispatchAllowedAt) return;
+
+            PendingText oldest = PENDING.values().iterator().next();
+            if (PENDING.size() < BATCH_MAX_ITEMS && now - oldest.queuedAt < BATCH_COLLECT_WINDOW_MILLIS) return;
+
+            if (oldest.solo) {
+                batch.add(oldest);
+            } else {
+                int chars = 0;
+                for (PendingText p : PENDING.values()) {
+                    if (p.solo) continue;
+                    if (!batch.isEmpty() && (batch.size() >= BATCH_MAX_ITEMS || chars + p.text.length() > BATCH_MAX_CHARS)) break;
+                    batch.add(p);
+                    chars += p.text.length();
+                }
+            }
+            for (PendingText p : batch) {
+                PENDING.remove(p.key);
+                IN_FLIGHT.add(p.key);
+            }
+        }
+
+        if (batch.size() == 1) {
+            PendingText only = batch.get(0);
+            sendSingle(only.key, only.text, null, false);
+        } else {
+            sendBatch(batch);
+        }
+    }
+
+    private static void sendBatch(List<PendingText> batch) {
+        List<String> texts = new ArrayList<>(batch.size());
+        for (PendingText p : batch) texts.add(p.text);
+        String prompt = resolvePrompt(false) + "\n" + BatchTranslationFormat.buildBatchSection(texts);
+        // The router never reads job.key() (identity/caching stays here, per its javadoc); this is a
+        // descriptive placeholder only -- each text's own key is what gets cached below.
+        TranslationCacheKey jobKey = new TranslationCacheKey(batch.get(0).key.lang(), "[batch x" + batch.size() + "] " + texts.get(0));
+        TranslationJob job = new TranslationJob(jobKey, prompt, null, false, VisionRequirement.NONE);
+        int generation = cacheGeneration.get();
+
+        LOGGER.info("[DIAG] batch translation request: count=" + batch.size()
+                + " provider_mode=" + Config.PROVIDER_MODE.get()
+                + " resolvedTargetLanguage=" + jobKey.lang());
+
+        TranslationRouter.translate(job).whenComplete((result, throwable) -> {
+            try {
+                if (throwable != null) {
+                    LOGGER.warn("TranslationRouter.translate completed exceptionally (this should not happen): "
+                            + throwable.getMessage());
+                    return;
+                }
+                if (!result.succeeded()) {
+                    if (result.finalFailure() == null) {
+                        // dropped without a single real attempt (no global/provider capacity right
+                        // now) -- put them back in line and pause dispatching briefly
+                        nextDispatchAllowedAt = System.currentTimeMillis() + DISPATCH_BACKOFF_MILLIS;
+                        for (PendingText p : batch) enqueuePending(p.key, p.text, false);
+                        return;
+                    }
+                    long failedAt = System.currentTimeMillis();
+                    for (PendingText p : batch) RECENT_FAILURE.put(p.key, failedAt);
+                    handleTranslationFailure(result.finalFailure(), false);
+                    return;
+                }
+                if (generation != cacheGeneration.get()) {
+                    LOGGER.debug("Discarding batch translation started before the cache was cleared");
+                    return;
+                }
+
+                List<String> translations = BatchTranslationFormat.parseBatchResponse(result.translatedText(), batch.size());
+                if (translations == null) {
+                    // can't line replies up with inputs -- never guess; retry each text on its own
+                    LOGGER.warn("Batch translation reply was not a JSON array of " + batch.size()
+                            + " strings; retrying those texts one by one");
+                    for (PendingText p : batch) enqueuePending(p.key, p.text, true);
+                    return;
+                }
+                for (int i = 0; i < batch.size(); i++) {
+                    PendingText p = batch.get(i);
+                    String translated = cleanText(translations.get(i));
+                    if (translated.isEmpty()) {
+                        enqueuePending(p.key, p.text, true); // model skipped this one -- retry it alone
+                        continue;
+                    }
+                    translationCache.put(p.key, isEchoOf(p.text, translated) ? "" : translated);
+                }
+                cacheDirty = true;
+                LOGGER.debug("Batch translated " + batch.size() + " texts via " + result.providerUsed());
+                resetHttpErrorFlags();
+            } finally {
+                // only AFTER the cache writes above: removing first would leave a frame where a
+                // text is neither in flight nor cached, and the render thread would queue it again
+                for (PendingText p : batch) IN_FLIGHT.remove(p.key);
+            }
+        });
     }
     private static boolean hasShowConnectionError = false;
     private static boolean hasShowAPIKEYError = false;
@@ -301,6 +491,9 @@ public class Translator {
     public static void clearCache(boolean showMessage) {
         cacheGeneration.incrementAndGet();
         RECENT_FAILURE.clear(); // F4 / "clear cache" is also how a player asks for an immediate retry
+        synchronized (PENDING_LOCK) {
+            PENDING.clear(); // queued under the old prompt/settings -- callers re-queue what's still on screen
+        }
         if (Translator.translationCache.isEmpty()) return;
         Translator.translationCache.clear();
         cacheDirty = true; // otherwise a quit before the flush below leaves the stale cache on disk
@@ -396,6 +589,11 @@ public class Translator {
      */
     public static void pretranslateOpenContainerIfAny() {
         if (!(Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> containerScreen)) return;
+        // The creative inventory is an AbstractContainerScreen too, and every scroll/tab switch
+        // refills its 45 slots with a new page of items the player is mostly just scrolling past --
+        // pretranslating them ate the per-minute request budget the player actually needed for the
+        // item they then stopped to hover. Hover translation still works there as usual.
+        if (containerScreen instanceof CreativeModeInventoryScreen) return;
 
         for (Slot slot : containerScreen.getMenu().slots) {
             ItemStack stack = slot.getItem();
@@ -603,7 +801,10 @@ public class Translator {
         // GatherComponents with ItemStack.EMPTY (e.g. vanilla's SHOW_ENTITY chat hover on a death
         // message's killer name), and line 0 lands here -- that used to render an empty stack into
         // a fully transparent 64x64 PNG and send it to a vision provider as the "item icon".
-        if (stack != null && !stack.isEmpty() && !IN_FLIGHT.contains(keyFor(textInEnglish)) && Config.ENABLE_ICON_CONFIG.get()) {
+        // Batch mode packs many texts into one request, and a request carries at most one image --
+        // so item names are queued as plain text there (see Config.ENABLE_BATCH_TRANSLATION).
+        if (stack != null && !stack.isEmpty() && !IN_FLIGHT.contains(keyFor(textInEnglish)) && Config.ENABLE_ICON_CONFIG.get()
+                && !Config.ENABLE_BATCH_TRANSLATION.get()) {
             if (!TranslationRouter.hasGlobalCapacityNow()) return; // E3: don't render an icon for a job the router will drop
             RenderSystem.recordRenderCall(() -> {
                 String image = getItemStackImage(stack);
@@ -642,6 +843,24 @@ public class Translator {
         // Job identity resolved ONCE here, reused verbatim for IN_FLIGHT and the eventual cache
         // write-back below -- never re-derived mid-flight (mailbox review round 023/024, point R2).
         TranslationCacheKey jobKey = keyFor(fixedText);
+
+        // Batch mode: don't send anything from here (this runs every frame per visible line) --
+        // just queue the text; dispatchPendingTranslations() packs the queue into one request per
+        // tick. Queuing is free, so unlike the direct path below there's no global-capacity peek:
+        // a text waiting for the RPM window to reopen simply stays queued (and visible in the HUD
+        // "pending" count) instead of being dropped and re-fired every frame.
+        if (!isScreenShot && Config.ENABLE_BATCH_TRANSLATION.get()) {
+            if (fixedText.isBlank()) {
+                translationCache.put(jobKey, "");
+                cacheDirty = true;
+                return;
+            }
+            if (IN_FLIGHT.contains(jobKey)) return;
+            Long failedAt = RECENT_FAILURE.get(jobKey);
+            if (failedAt != null && System.currentTimeMillis() - failedAt < FAILED_TEXT_RETRY_DELAY_MILLIS) return;
+            enqueuePending(jobKey, fixedText, false);
+            return;
+        }
 
         if (isScreenShot) {
             if (screenshotTranslating) return;
@@ -683,6 +902,13 @@ public class Translator {
             return;
         }
 
+        sendSingle(jobKey, fixedText, image, isScreenShot);
+    }
+
+    /** One text (or one screenshot) -> one request. The original, pre-batching send path; batch
+     *  mode still uses it for a text that has to go alone (see {@link PendingText#solo}). */
+    private static void sendSingle(TranslationCacheKey jobKey, String fixedText, @Nullable String image,
+                                   boolean isScreenShot) {
         String prompt = isScreenShot ? resolvePrompt(true) : resolvePrompt(false) + "\n" + fixedText;
         // The old per-request vision-capability gate (mailbox review round 017, point O1) that used
         // to live here, keyed off a single pre-resolved provider's own supportsVision, is gone --

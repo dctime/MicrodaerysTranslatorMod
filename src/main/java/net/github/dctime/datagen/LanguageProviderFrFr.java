@@ -134,6 +134,17 @@ public class LanguageProviderFrFr extends net.minecraftforge.common.data.Languag
         add(p + "include_icon.tooltip", "Envoie l'icône de l'objet aux modèles compatibles avec la vision pour un meilleur contexte de traduction.");
         add(p + "pretranslate_containers", "Pré-traduire les objets des conteneurs");
         add(p + "pretranslate_containers.tooltip", "Traduit automatiquement les objets visibles d'un conteneur avant même que vous les survoliez. Peut consommer plus de requêtes API.");
+        add(p + "batch_translation", "Traduction par lots");
+        add(p + "batch_translation.tooltip", "Regroupe plusieurs textes en attente dans une seule requête IA, ce qui réduit fortement les requêtes par minute. Tant qu'elle est activée, les icônes des objets ne sont pas envoyées.");
+        add(MicrodaerysTranslatorClient.MODID + ".hud.translating_status", "Traduction %1$s · En attente %2$s");
+        add(p + "scan_models", "Rechercher les modèles disponibles");
+        add(p + "scan_models.tooltip", "Liste les modèles de cette clé API et envoie à chacun une petite requête de test avec une petite image. Seuls ceux qui répondent (utilisables maintenant avec votre clé, offre gratuite comprise, et capables de lire les images) sont ajoutés à la liste, triés selon leur temps de réponse mesuré, du plus rapide au plus lent. Utilise une requête par modèle.");
+        add(p + "scan_models.need_key", "Saisissez d'abord une clé API");
+        add(p + "scan_models.listing", "Récupération des modèles…");
+        add(p + "scan_models.progress", "Test %1$s/%2$s");
+        add(p + "scan_models.error", "Échec de la recherche : %s");
+        add(p + "scan_models.none", "Aucun modèle utilisable trouvé");
+        add(p + "scan_models.done", "%s trouvés, triés");
         add(p + "custom_prompt", "Instruction de traduction personnalisée");
         add(p + "custom_prompt.builtin", "Utiliser l'instruction intégrée");
         add(p + "custom_prompt.custom", "Instruction personnalisée");

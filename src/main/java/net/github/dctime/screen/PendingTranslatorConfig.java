@@ -19,9 +19,10 @@ import java.util.Map;
 /**
  * Scratch copy of every {@link Config} value the Simple/Advanced/Manage-Providers/Provider-Detail
  * screens let the player edit. Nothing is written back to {@link Config} until {@link
- * #saveToConfig()} is called (only {@code TranslatorConfigScreen}'s Done button does that);
- * Cancel/ESC/Back anywhere else just discards this object (or, for a single field, discards that
- * field's edit -- see each screen's own javadoc).
+ * #saveToConfig()} is called (only {@code TranslatorConfigScreen} does that, on Done or ESC);
+ * its Cancel button discards this object; Back/ESC on any sub-screen just returns to the parent
+ * with the edits kept (or, for a single field, discards that field's edit -- see each screen's
+ * own javadoc).
  * <p>
  * Lifecycle contract (see mailbox review #002 point A): exactly ONE instance is created, at the
  * {@code IConfigScreenFactory} entry point ({@code TranslatorConfigScreen}'s single-arg
@@ -78,6 +79,8 @@ public class PendingTranslatorConfig {
 
     public boolean enableIcon;
     public boolean enablePretranslateContainers;
+    // set in loadFromConfig() rather than threaded through the (already 16-arg) constructor
+    public boolean enableBatchTranslation;
     public String prompt;
     public String promptScreenshot;
     public boolean enableTranslatingAnimation;
@@ -183,7 +186,7 @@ public class PendingTranslatorConfig {
     }
 
     public static PendingTranslatorConfig loadFromConfig() {
-        return new PendingTranslatorConfig(
+        PendingTranslatorConfig pending = new PendingTranslatorConfig(
                 Config.ENDPOINT_CONFIG.get(), Config.PROVIDER_MODE.get(),
                 Config.FOLLOW_GAME_LANGUAGE.get(), Config.TARGET_LANGUAGE.get(),
                 Config.ENABLE_TOOLTIP_TRANSLATION.get(), Config.ENABLE_JADE_CONFIG.get(),
@@ -194,6 +197,8 @@ public class PendingTranslatorConfig {
                 Config.ENABLE_TRANSLATING_ANIMATION_CONFIG.get(),
                 Config.TIMEOUT_DURATION_CONFIG.get(), Config.MAX_REQUESTS_PER_MINUTE.get()
         );
+        pending.enableBatchTranslation = Config.ENABLE_BATCH_TRANSLATION.get();
+        return pending;
     }
 
     // === Per-provider accessors -- see the class javadoc for why every one of these takes an
@@ -409,6 +414,7 @@ public class PendingTranslatorConfig {
         Config.ENABLE_SCREENSHOT_CONFIG.set(enableScreenshotTranslation);
         Config.ENABLE_ICON_CONFIG.set(enableIcon);
         Config.ENABLE_PRETRANSLATE_CONTAINERS.set(enablePretranslateContainers);
+        Config.ENABLE_BATCH_TRANSLATION.set(enableBatchTranslation);
         Config.PROMPT.set(prompt);
         Config.PROMPT_SCREENSHOT.set(promptScreenshot);
         Config.ENABLE_TRANSLATING_ANIMATION_CONFIG.set(enableTranslatingAnimation);

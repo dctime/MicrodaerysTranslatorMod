@@ -134,6 +134,17 @@ public class LanguageProviderZhCn extends net.minecraftforge.common.data.Languag
         add(p + "include_icon.tooltip", "将物品图示传送给支持视觉识别的模型，取得更好的翻译内容。");
         add(p + "pretranslate_containers", "预先翻译容器内物品");
         add(p + "pretranslate_containers.tooltip", "在你把鼠标移到物品上之前，自动翻译画面上可见的容器物品，可能会用掉更多 API 请求。");
+        add(p + "batch_translation", "批量翻译");
+        add(p + "batch_translation.tooltip", "把多段待翻译文本打包成一个请求发送给 AI，大幅减少每分钟请求数。开启时不会附带物品图标。");
+        add(MicrodaerysTranslatorClient.MODID + ".hud.translating_status", "翻译中 %1$s・待翻 %2$s");
+        add(p + "scan_models", "扫描可用模型");
+        add(p + "scan_models.tooltip", "列出这个 API Key 可用的模型，并对每个模型发送一次附带小图的测试请求。只有能正常响应的模型（这个 Key 现在能用、包括免费方案、而且能识别图片）会加入模型列表，并按实测响应时间从快到慢排序。每个模型会消耗 1 次请求。");
+        add(p + "scan_models.need_key", "请先输入 API Key");
+        add(p + "scan_models.listing", "正在获取模型列表…");
+        add(p + "scan_models.progress", "测试中 %1$s/%2$s");
+        add(p + "scan_models.error", "扫描失败：%s");
+        add(p + "scan_models.none", "没有找到可用的模型");
+        add(p + "scan_models.done", "找到 %s 个，已排序");
         add(p + "custom_prompt", "自定义翻译提示词");
         add(p + "custom_prompt.builtin", "使用内建提示词");
         add(p + "custom_prompt.custom", "使用自定义提示词");

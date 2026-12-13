@@ -29,6 +29,9 @@ public abstract class TextFieldMixin extends Widget implements FormattedTextGett
     @Shadow(remap = false)
     public int maxWidth;
 
+    @Shadow(remap = false)
+    public int minWidth;
+
     public TextFieldMixin(Panel p) {
         super(p);
     }
@@ -47,6 +50,24 @@ public abstract class TextFieldMixin extends Widget implements FormattedTextGett
         // reflow with the translated text
         Theme theme = this.getGui().getTheme();
         this.formattedText = (FormattedText[])theme.listFormattedStringToWidth(FormattedText.composite(this.rawText, rawTranslatedText), this.maxWidth).toArray(new FormattedText[0]);
+        resize(theme);
+    }
+
+    // The quest panel widens when a translated title no longer fits; text fields used to only get
+    // setMaxWidth()/setWidth() then, keeping the old line wrapping -- so their measured height no
+    // longer matched the panel the layout was computed for. Same wrapping call TextField.setText()
+    // itself uses, just over original + translation.
+    public void reflowToWidth(int width) {
+        if (width <= 0 || width == this.maxWidth) return;
+        // full-width fields (the centered subtitle is built with minWidth == maxWidth == panel width)
+        // must stay full-width, or the CENTERED flag centers them in a narrower box
+        if (this.minWidth >= this.maxWidth) this.minWidth = width;
+        this.maxWidth = width;
+        Theme theme = this.getGui().getTheme();
+        FormattedText source = rawTranslatedText != null
+                ? FormattedText.composite(this.rawText, rawTranslatedText)
+                : Component.literal("").append(this.rawText);
+        this.formattedText = theme.listFormattedStringToWidth(source, width).toArray(new FormattedText[0]);
         resize(theme);
     }
 }

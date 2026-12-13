@@ -31,9 +31,10 @@ import java.util.function.Consumer;
  * <p>
  * Owns the single {@link PendingTranslatorConfig} instance for this whole config-editing session
  * (see that class's javadoc for the lifecycle contract this depends on) and is the ONLY place
- * that ever calls {@link PendingTranslatorConfig#saveToConfig()} -- Cancel/ESC here, and anywhere
- * in {@link TranslatorAdvancedConfigScreen}, {@link CustomPromptEditScreen},
- * {@link ManageProvidersScreen}, or {@link ProviderDetailScreen}, just discards it.
+ * that ever calls {@link PendingTranslatorConfig#saveToConfig()} -- via Done OR ESC here. Only the
+ * Cancel button here discards it; Back/ESC in {@link TranslatorAdvancedConfigScreen},
+ * {@link CustomPromptEditScreen}, {@link ManageProvidersScreen} or {@link ProviderDetailScreen}
+ * just returns to the parent screen with the pending edits kept.
  * <p>
  * <b>Multi-Provider Router refactor</b> (mailbox review rounds 023-032): the per-provider Service/
  * Model/API-Key/Custom-Provider fields that used to live directly on this screen are GONE --
@@ -198,13 +199,21 @@ public class TranslatorConfigScreen extends CompatOptionsSubScreen {
     @Override
     protected List<Button> createFooterButtons() {
         return List.of(
-                Button.builder(CommonComponents.GUI_CANCEL, b -> onClose()).width(Button.SMALL_WIDTH).build(),
+                Button.builder(CommonComponents.GUI_CANCEL, b -> discardAndClose()).width(Button.SMALL_WIDTH).build(),
                 Button.builder(CommonComponents.GUI_DONE, b -> handleDone()).width(Button.SMALL_WIDTH).build());
     }
 
-    /** Cancel/ESC: never touches {@link Config}. {@link PendingTranslatorConfig} is simply discarded. */
+    /** ESC saves, same as Done. It used to be Cancel, and players backing out of a provider page with
+     *  ESC -> ESC -> ESC (the natural way out of nested menus) silently lost every change they had
+     *  just made -- e.g. a corrected model name, with every request still 404ing afterwards. Only
+     *  the explicit Cancel button discards now. */
     @Override
     public void onClose() {
+        handleDone();
+    }
+
+    /** Cancel button: never touches {@link Config}. {@link PendingTranslatorConfig} is simply discarded. */
+    private void discardAndClose() {
         minecraft.setScreen(lastScreen);
     }
 

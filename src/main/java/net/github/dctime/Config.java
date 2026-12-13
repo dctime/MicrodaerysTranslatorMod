@@ -149,14 +149,14 @@ public class Config {
     // alone. A skipped request is still dropped, not queued, exactly as before.
     public static final String MAX_REQUESTS_PER_MINUTE_PATH = "max_requests_per_minute";
     public static final ForgeConfigSpec.IntValue MAX_REQUESTS_PER_MINUTE = BUILDER
-            .comment("[全域每分鐘最多送出幾次翻譯請求，跨所有 provider 加總] (預設 10) Global max translation requests " +
+            .comment("[全域每分鐘最多送出幾次翻譯請求，跨所有 provider 加總] (預設 15) Global max translation requests " +
                     "sent per rolling 60 seconds, summed across every provider combined.\n" +
                     "只限制「同時併發數」(見原始碼裡的 Semaphore) 擋不住免費 API tier 常見的每分鐘總次數限制(RPM)——" +
                     "開一個很多沒快取物品的容器，併發數補滿又補滿，短時間內一樣會超過。這裡是真正的每分鐘節流器，" +
                     "超過額度的請求會被跳過、等下一次(下一幀/下一次 hover/容器還開著的下一個 tick)自然重試，不會排隊等待。\n" +
                     "這是一個安全上限，疊加在每個 provider 各自的 max_requests_per_minute 之上——多開幾家 provider " +
                     "不代表全域總量可以無限往上疊，請依你實際的整體使用量調整這個數字。")
-            .defineInRange(MAX_REQUESTS_PER_MINUTE_PATH, 10, 1, Integer.MAX_VALUE);
+            .defineInRange(MAX_REQUESTS_PER_MINUTE_PATH, 15, 1, Integer.MAX_VALUE);
 
     public static final String FEATURE_TOGGLE_PATH = "feature_toggle";
 
@@ -206,6 +206,14 @@ public class Config {
             .comment("[開啟儲物箱/合成桌等容器畫面時是否預先翻譯裡面的物品] (預設 true)\n" +
                     "Whether to proactively translate items inside an open container screen (chest, crafting table, etc.) instead of only translating on hover.")
             .define(ENABLE_PRETRANSLATE_CONTAINERS_PATH, true);
+
+    public static final String ENABLE_BATCH_TRANSLATION_PATH = "enable_batch_translation";
+    public static final ForgeConfigSpec.BooleanValue ENABLE_BATCH_TRANSLATION = BUILDER
+            .comment("[批次翻譯：把多段待翻譯文字打包成一個請求送給 AI，大幅減少請求次數] (預設 true)\n" +
+                    "開啟時物品名稱不會附上物品圖案（一個請求只能帶一張圖）。\n" +
+                    "Pack several pending texts into ONE AI request to save requests-per-minute.\n" +
+                    "While enabled, item icons are not sent (one request can only carry one image).")
+            .define(ENABLE_BATCH_TRANSLATION_PATH, true);
 
 
     static {
@@ -276,7 +284,7 @@ public class Config {
     // start enabled (a reasonable free-tier-friendly default pool for a brand new install), the
     // rest start disabled so a fresh install doesn't silently start sending requests to providers
     // the player never configured. Priority defaults match ProviderInfo.ALL's existing order.
-    public static final ProviderConfigKeys PROVIDER_GOOGLE = defineProvider("google", true, true, 1, 10);
+    public static final ProviderConfigKeys PROVIDER_GOOGLE = defineProvider("google", true, true, 1, 15);
     public static final ProviderConfigKeys PROVIDER_NVIDIA = defineProvider("nvidia", true, true, 2, 30);
     public static final ProviderConfigKeys PROVIDER_GROQ = defineProvider("groq", true, true, 3, 30);
     public static final ProviderConfigKeys PROVIDER_OPENROUTER = defineProvider("openrouter", true, true, 4, 20);
