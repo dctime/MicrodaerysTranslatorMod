@@ -1,6 +1,5 @@
 package net.github.dctime.mixin.ftbquests;
 
-import com.llamalad7.mixinextras.sugar.Local;
 import dev.ftb.mods.ftblibrary.ui.*;
 import dev.ftb.mods.ftblibrary.ui.misc.CompactGridLayout;
 import dev.ftb.mods.ftbquests.client.gui.quests.*;
@@ -18,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -37,7 +37,11 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
     @Shadow(remap = false)
     private BlankPanel panelTasks;
 
-    private BlankPanel panelRewards;
+    // Not a @Shadow: FTB Quests 2001.4.14 only has `panelRewards` as a local in addWidgets(), while
+    // 2001.4.22 (Soulrend pack) turned it into a private field. @Unique + prefixed name avoids
+    // clashing with that field on versions that have it.
+    @Unique
+    private BlankPanel microdaery$panelRewards;
 
 
     @Shadow(remap = false)
@@ -74,7 +78,7 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
         titleField = null;
         panelText = null;
         panelTasks = null;
-        panelRewards = null;
+        microdaery$panelRewards = null;
         panelContent = null;
         refreshWidgets();
     }
@@ -87,6 +91,10 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
 
 
     private void resizeUI() {
+        if (this.titleField == null || this.panelTasks == null || this.microdaery$panelRewards == null
+                || this.panelText == null || this.panelContent == null) {
+            return;
+        }
         // Translation successful, do some ui adjustment
         // title width limit
 
@@ -114,33 +122,33 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
         int w2 = this.getWidth()/2;
 
 //                this.panelTasks.setPosAndSize(2, 16, w2 - 3, this.panelTasks.height);
-//                this.panelRewards.setPosAndSize(w2 + 2, 16, w2 - 3, this.panelRewards.height);
+//                this.microdaery$panelRewards.setPosAndSize(w2 + 2, 16, w2 - 3, this.microdaery$panelRewards.height);
 //
         // tasks rewards ui resize
         int bsize = 18;
 //                int at = this.panelTasks.align(new CompactGridLayout(bsize + 2));
-//                int ar = this.panelRewards.align(new CompactGridLayout(bsize + 2));
+//                int ar = this.microdaery$panelRewards.align(new CompactGridLayout(bsize + 2));
 //                int height = Math.max(at, ar);
 
         this.titleField.setPosAndSize(27, 4, this.getWidth() - 54, this.titleField.height);
         this.panelTasks.setPosAndSize(2, 16, w2 - 3, this.panelTasks.height);
-        this.panelRewards.setPosAndSize(w2 + 2, 16, w2 - 3, this.panelTasks.height);
+        this.microdaery$panelRewards.setPosAndSize(w2 + 2, 16, w2 - 3, this.panelTasks.height);
         int at = this.panelTasks.align(new CompactGridLayout(bsize + 2));
-        int ar = this.panelRewards.align(new CompactGridLayout(bsize + 2));
+        int ar = this.microdaery$panelRewards.align(new CompactGridLayout(bsize + 2));
         int height = Math.max(at, ar);
         this.panelTasks.setHeight(height);
-        this.panelRewards.setHeight(height);
+        this.microdaery$panelRewards.setHeight(height);
         int tox = (this.panelTasks.width - this.panelTasks.getContentWidth()) / 2;
-        int rox = (this.panelRewards.width - this.panelRewards.getContentWidth()) / 2;
+        int rox = (this.microdaery$panelRewards.width - this.microdaery$panelRewards.getContentWidth()) / 2;
         int toy = (this.panelTasks.height - this.panelTasks.getContentHeight()) / 2;
-        int roy = (this.panelRewards.height - this.panelRewards.getContentHeight()) / 2;
+        int roy = (this.microdaery$panelRewards.height - this.microdaery$panelRewards.getContentHeight()) / 2;
 
         for(Widget widgetTasks : this.panelTasks.getWidgets()) {
             widgetTasks.setX(widgetTasks.posX + tox);
             widgetTasks.setY(widgetTasks.posY + toy);
         }
 
-        for(Widget widgetRewards : this.panelRewards.getWidgets()) {
+        for(Widget widgetRewards : this.microdaery$panelRewards.getWidgets()) {
             widgetRewards.setX(widgetRewards.posX + rox);
             widgetRewards.setY(widgetRewards.posY + roy);
         }
@@ -177,10 +185,10 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
 
         // TODO: adjust everything that got width
 //                this.panelTasks.setPosAndSize(2, 16, w2 - 3, this.panelTasks.height);
-//                this.panelRewards.setPosAndSize(w2 + 2, 16, w2 - 3, this.panelTasks.width);
+//                this.microdaery$panelRewards.setPosAndSize(w2 + 2, 16, w2 - 3, this.panelTasks.width);
 
 //                int at = this.panelTasks.align(new CompactGridLayout(bsize + 2));
-//                int ar = this.panelRewards.align(new CompactGridLayout(bsize + 2));
+//                int ar = this.microdaery$panelRewards.align(new CompactGridLayout(bsize + 2));
 //                int height = Math.max(at, ar);
 //                this.panelText.setPosAndSize(3, 16 + height + 12, this.getWidth() - 6, 0);
 //                this.titleField.setPosAndSize(27, 4, width - 54, this.titleField.height);
@@ -301,9 +309,21 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
         translationLeft = -1;
     }
 
+    // Used to capture the rewards panel with @Local(name = "panelRewards"), but that local only
+    // exists up to FTB Quests 2001.4.14; 2001.4.22 (used by the Soulrend pack) made it a field, so
+    // the @Local lookup failed and Mixin threw a critical InjectionError the moment the quest book
+    // opened. Both versions add Tasks/Rewards/Text BlankPanels to panelContent in that order, so
+    // pick the BlankPanel child that isn't panelTasks or panelText instead.
     @Inject(method = "addWidgets", at = @At("RETURN"), remap = false)
-    public void onAddWidgets(CallbackInfo ci, @Local(name = "panelRewards", ordinal = 0) BlankPanel panelRewards) {
-        this.panelRewards = panelRewards;
+    public void onAddWidgets(CallbackInfo ci) {
+        this.microdaery$panelRewards = null;
+        if (this.panelContent == null) return;
+        for (Widget child : this.panelContent.getWidgets()) {
+            if (child instanceof BlankPanel blankPanel && blankPanel != this.panelTasks && blankPanel != this.panelText) {
+                this.microdaery$panelRewards = blankPanel;
+                break;
+            }
+        }
     }
 
     @Override
