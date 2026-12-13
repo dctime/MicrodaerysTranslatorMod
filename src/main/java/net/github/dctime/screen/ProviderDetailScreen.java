@@ -4,6 +4,8 @@ import net.github.dctime.Config;
 import net.github.dctime.MicrodaerysTranslatorClient;
 import net.github.dctime.libs.BaseUrlUtil;
 import net.github.dctime.libs.ConnectionTestStatus;
+import net.github.dctime.libs.GoogleModelCatalog;
+import net.github.dctime.libs.GoogleModelScanner;
 import net.github.dctime.libs.TranslationConnectionTester;
 import net.github.dctime.libs.provider.AuthMode;
 import net.github.dctime.libs.provider.ProviderInfo;
@@ -52,6 +54,7 @@ import java.util.List;
 public class ProviderDetailScreen extends OptionsSubScreen {
 
     private static final String P = MicrodaerysTranslatorClient.MODID + ".config.";
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(ProviderDetailScreen.class);
     private static final int SECTION_WIDTH = 310;
     private static final Integer CUSTOM_INT = Integer.MIN_VALUE;
     private static final List<Integer> RPM_PRESETS = List.of(5, 10, 15, 30, 60, 120);
@@ -70,6 +73,69 @@ public class ProviderDetailScreen extends OptionsSubScreen {
 
     private StringWidget liveStatusWidgetRef;
     private boolean rpmCustomMode = false;
+
+    private Button scanButtonRef;
+    private StringWidget scanStatusWidgetRef;
+    /** True for the first model-selector build of this page and right after a scan completes;
+     *  see the comment where it's consumed in addOptions(). */
+    private boolean mapSavedModelToScanned = true;
+    // static: a scan outlives this screen instance (leaving and reopening the page mid-scan or
+    // after it finished should still show where it got to)
+    private static Component scanStatus = Component.empty();
+
+    /** Google AI Studio only: list this key's models, probe each with one tiny image request, and
+     *  put the ones that answered (usable now + image-capable) at the top of the model selector,
+     *  ranked speed/quota-first. Uses the API key as currently typed on this page (unsaved is fine). */
+    private void onScanModelsPressed() {
+        String apiKey = pending.getProviderApiKey(endpoint);
+        if (apiKey == null || apiKey.isBlank()) {
+            setScanStatus(Component.translatable(P + "scan_models.need_key").withStyle(ChatFormatting.RED));
+            return;
+        }
+        scanButtonRef.active = false;
+        setScanStatus(Component.translatable(P + "scan_models.listing"));
+        GoogleModelScanner.scan(apiKey, (done, total) -> Minecraft.getInstance().execute(() ->
+                setScanStatus(Component.translatable(P + "scan_models.progress", done, total))
+        )).thenAccept(result -> Minecraft.getInstance().execute(() -> {
+            if (result.failed()) {
+                setScanStatus(Component.translatable(P + "scan_models.error", result.error()).withStyle(ChatFormatting.RED));
+            } else if (result.usable().isEmpty()) {
+                setScanStatus(Component.translatable(P + "scan_models.none").withStyle(ChatFormatting.YELLOW));
+            } else {
+                setScanStatus(Component.translatable(P + "scan_models.done", result.usable().size()).withStyle(ChatFormatting.GREEN));
+            }
+            // rebuild whichever Google page is open NOW (the player may have left and come back
+            // mid-scan, which is a new screen instance) so its model selector picks up the list
+            ProviderDetailScreen open = openGoogleScreen();
+            // [DIAG] deliberate info-level diagnostics for "scan said Found N but the model list
+            // didn't grow" -- shows what the scan returned, why each rejected model failed, and
+            // whether a Google page was open to rebuild
+            LOGGER.info("[DIAG] model scan finished: error=" + result.error() + " probed=" + result.probed()
+                    + " usable=" + result.usable().stream().map(m -> m.candidate().id() + ":" + m.latencyMs() + "ms").toList()
+                    + " lastResultSize=" + GoogleModelScanner.lastResult().size()
+                    + " currentScreen=" + (Minecraft.getInstance().screen == null ? "null" : Minecraft.getInstance().screen.getClass().getName())
+                    + " rebuildingOpenGooglePage=" + (open != null));
+            LOGGER.info("[DIAG] model scan rejected: " + result.rejected());
+            if (open != null) {
+                open.mapSavedModelToScanned = true;
+                open.refreshOptions();
+                if (open.scanButtonRef != null) open.scanButtonRef.active = true;
+            }
+        }));
+    }
+
+    /** Render thread only. Status is static so a reopened page shows it too; the widget updated is
+     *  the one on whichever Google provider page is currently open, not necessarily this instance. */
+    private static void setScanStatus(Component status) {
+        scanStatus = status;
+        ProviderDetailScreen open = openGoogleScreen();
+        if (open != null && open.scanStatusWidgetRef != null) open.scanStatusWidgetRef.setMessage(status);
+    }
+
+    private static ProviderDetailScreen openGoogleScreen() {
+        return Minecraft.getInstance().screen instanceof ProviderDetailScreen screen
+                && screen.endpoint == Config.EndPoint.GOOGLE_AI_STUDIO ? screen : null;
+    }
 
     public ProviderDetailScreen(Screen parent, PendingTranslatorConfig pending, Config.EndPoint endpoint) {
         super(parent, Minecraft.getInstance().options, Component.translatable(ProviderInfo.of(endpoint).displayNameKey()));
@@ -97,10 +163,45 @@ public class ProviderDetailScreen extends OptionsSubScreen {
         if (endpoint == Config.EndPoint.CUSTOM) {
             addCustomProviderFields();
         } else {
+            // Google AI Studio: models found by "scan available models" (verified usable on this key
+            // and image-capable), ranked speed/quota-first, come before the curated presets.
+            List<GoogleModelCatalog.Measured> scanned = endpoint == Config.EndPoint.GOOGLE_AI_STUDIO
+                    ? GoogleModelScanner.lastResult() : List.of();
             List<String> modelChoices = new ArrayList<>();
-            for (ProviderInfo.ModelPreset preset : provider.models()) modelChoices.add(preset.modelId());
+            for (GoogleModelCatalog.Measured measured : scanned) modelChoices.add(measured.candidate().id());
+            for (ProviderInfo.ModelPreset preset : provider.models()) {
+                if (!modelChoices.contains(preset.modelId())) modelChoices.add(preset.modelId());
+            }
             modelChoices.add(PendingTranslatorConfig.CUSTOM_MODEL);
-            CycleButton<String> modelButton = CycleButton.<String>builder(id -> TranslatorConfigScreen.modelDisplayName(provider, id))
+            // a saved model that isn't a preset loads as "Custom Model" -- if the scan found it, show
+            // it as its scanned entry instead. ONLY when the page opens / a scan just finished
+            // (mapSavedModelToScanned), never on the rebuild that follows a click on the model
+            // button: customModel always holds the saved id (e.g. gemini-3.5-flash-lite), so doing
+            // this on every rebuild yanked a deliberate click on "Custom Model" straight back to that
+            // scanned entry, and cycling looped over the last few entries forever -- the scanned
+            // models listed before it were unreachable.
+            if (mapSavedModelToScanned
+                    && pending.getProviderModelSelection(endpoint).equals(PendingTranslatorConfig.CUSTOM_MODEL)
+                    && modelChoices.contains(pending.getProviderCustomModel(endpoint))) {
+                pending.setProviderModelSelection(endpoint, pending.getProviderCustomModel(endpoint));
+            }
+            mapSavedModelToScanned = false;
+            CycleButton<String> modelButton = CycleButton.<String>builder(id -> {
+                        for (int i = 0; i < scanned.size(); i++) {
+                            GoogleModelCatalog.Measured measured = scanned.get(i);
+                            if (measured.candidate().id().equals(id)) {
+                                // "1. Gemini 3.5 Flash Lite 0.8s" -- the measured probe time, so the
+                                // player can see how far apart the entries really are
+                                return Component.literal((i + 1) + ". " + measured.candidate().displayName() + " ")
+                                        // same 0.1s rounding the ranking uses (GoogleModelCatalog.displayedTenths),
+                                        // so the listed times always read fastest-to-slowest
+                                        .append(Component.literal(String.format(java.util.Locale.ROOT, "%.1fs",
+                                                        Math.round(measured.latencyMs() / 100.0) / 10.0))
+                                                .withStyle(ChatFormatting.GRAY));
+                            }
+                        }
+                        return TranslatorConfigScreen.modelDisplayName(provider, id);
+                    })
                     .withValues(modelChoices)
                     .withInitialValue(pending.getProviderModelSelection(endpoint))
                     .displayOnlyValue()
@@ -109,6 +210,15 @@ public class ProviderDetailScreen extends OptionsSubScreen {
                         refreshOptions();
                     });
             list.addSmall(new StringWidget(Component.translatable(P + "model"), font).alignLeft(), modelButton);
+
+            if (endpoint == Config.EndPoint.GOOGLE_AI_STUDIO) {
+                scanButtonRef = Button.builder(Component.translatable(P + "scan_models"), b -> onScanModelsPressed())
+                        .tooltip(Tooltip.create(Component.translatable(P + "scan_models.tooltip")))
+                        .build();
+                scanButtonRef.active = !GoogleModelScanner.isScanning();
+                scanStatusWidgetRef = new StringWidget(150, 20, scanStatus, font).alignLeft();
+                list.addSmall(scanButtonRef, scanStatusWidgetRef);
+            }
 
             if (pending.getProviderModelSelection(endpoint).equals(PendingTranslatorConfig.CUSTOM_MODEL)) {
                 EditBox customModelBox = new EditBox(font, 150, 20, Component.translatable(P + "model.custom_id"));

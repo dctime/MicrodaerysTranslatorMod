@@ -158,6 +158,17 @@ public class LanguageProvider extends net.neoforged.neoforge.common.data.Languag
         add(p + "include_icon.tooltip", "Sends the item icon to supported vision models for better translation context.");
         add(p + "pretranslate_containers", "Pretranslate Container Items");
         add(p + "pretranslate_containers.tooltip", "Automatically translates visible container items before you hover over them. This may use more API requests.");
+        add(p + "batch_translation", "Batch Translation");
+        add(p + "batch_translation.tooltip", "Packs several pending texts into one AI request, greatly reducing requests per minute. While enabled, item icons are not sent.");
+        add(MicrodaerysTranslatorClient.MODID + ".hud.translating_status", "Translating %1$s · Queued %2$s");
+        add(p + "scan_models", "Scan Available Models");
+        add(p + "scan_models.tooltip", "Lists this API key's models and sends each one tiny test request with a small image. Only models that answer (usable on your key right now, free tier included, and able to read images) are added to the model list, sorted by their measured response time, fastest first. Uses one request per model.");
+        add(p + "scan_models.need_key", "Enter an API key first");
+        add(p + "scan_models.listing", "Listing models...");
+        add(p + "scan_models.progress", "Testing %1$s/%2$s");
+        add(p + "scan_models.error", "Scan failed: %s");
+        add(p + "scan_models.none", "No usable model found");
+        add(p + "scan_models.done", "Found %s, sorted");
         add(p + "custom_prompt", "Custom Translation Prompt");
         add(p + "custom_prompt.builtin", "Use Built-in Prompt");
         add(p + "custom_prompt.custom", "Custom Prompt");

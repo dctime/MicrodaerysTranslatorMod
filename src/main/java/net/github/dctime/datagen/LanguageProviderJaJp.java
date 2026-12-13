@@ -134,6 +134,17 @@ public class LanguageProviderJaJp extends net.neoforged.neoforge.common.data.Lan
         add(p + "include_icon.tooltip", "対応する画像認識モデルにアイテム画像を送信し、より良い翻訳文脈を得ます。");
         add(p + "pretranslate_containers", "コンテナ内アイテムを事前翻訳");
         add(p + "pretranslate_containers.tooltip", "マウスを乗せる前に、画面上に見えているコンテナ内アイテムを自動で翻訳します。APIリクエストが増える場合があります。");
+        add(p + "batch_translation", "一括翻訳");
+        add(p + "batch_translation.tooltip", "翻訳待ちの複数のテキストを 1 つの AI リクエストにまとめ、1 分あたりのリクエスト数を大幅に減らします。有効中はアイテムアイコンを送信しません。");
+        add(MicrodaerysTranslatorClient.MODID + ".hud.translating_status", "翻訳中 %1$s・待機 %2$s");
+        add(p + "scan_models", "利用可能なモデルをスキャン");
+        add(p + "scan_models.tooltip", "この API キーで使えるモデルを一覧取得し、各モデルに小さな画像付きのテストリクエストを 1 回送ります。応答したモデル（今このキーで使える・無料枠を含む・画像を読める）だけをモデル一覧に追加し、実測の応答時間が速い順に並べます。モデルごとに 1 リクエストを消費します。");
+        add(p + "scan_models.need_key", "先に API キーを入力してください");
+        add(p + "scan_models.listing", "モデル一覧を取得中…");
+        add(p + "scan_models.progress", "テスト中 %1$s/%2$s");
+        add(p + "scan_models.error", "スキャン失敗：%s");
+        add(p + "scan_models.none", "使えるモデルが見つかりません");
+        add(p + "scan_models.done", "%s 件見つかりました（並べ替え済み）");
         add(p + "custom_prompt", "カスタム翻訳プロンプト");
         add(p + "custom_prompt.builtin", "内蔵プロンプトを使用");
         add(p + "custom_prompt.custom", "カスタムプロンプト");

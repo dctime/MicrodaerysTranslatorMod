@@ -44,6 +44,9 @@ public class LoadMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith("QuestDescriptionFieldMixin")) return ftbquestsLoaded;
         if (mixinClassName.endsWith("PinViewQuestButtonMixin")) return ftbquestsLoaded;
         if (mixinClassName.endsWith("CloseViewQuestButtonMixin")) return ftbquestsLoaded;
+        // FTB Library's Panel; only ever used by the FTB Quests mixins (ftblibrary is a hard
+        // dependency of ftbquests, so gating on ftbquests also guarantees the target exists)
+        if (mixinClassName.endsWith(".PanelAccessor")) return ftbquestsLoaded;
         if (mixinClassName.endsWith("BaseScreenMixin")) return ftbquestsLoaded;
         // E6: the leading '.' matters -- a bare endsWith("AdvancementWidgetMixin") also matched
         // BetterAdvancementWidgetMixin and returned true before its own gate below ever ran, so it

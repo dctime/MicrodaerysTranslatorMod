@@ -193,24 +193,34 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
 //                this.panelContent.setHeight(this.panelContent.align(new WidgetLayout.Vertical(0, 1, 2)));
         // blankpanel
 
-        this.panelText.setHeight(this.panelText.align(new WidgetLayout.Vertical(0, 1, 2)));
-        this.panelText.setPosAndSize(3, 16 + height + 12, this.getWidth() - 6, this.panelText.height);
+        // Re-wrap every text line to the (possibly wider, after a translated title) text width
+        // FIRST, then measure: the old order measured panelText and only afterwards set the fields'
+        // widths without re-wrapping, so the measured heights didn't match what was drawn.
+        int textWidth = this.getWidth() - 6;
         for (Widget textWidget : this.panelText.getWidgets()) {
-            if (textWidget instanceof TextField textField) {
-                textField.setMaxWidth(this.getWidth() - 6);
-                textField.setWidth(this.getWidth() - 6);
+            if (textWidget instanceof FormattedTextGetterSetter reflowable) {
+                reflowable.reflowToWidth(textWidth);
             }
         }
-        // Long translated text (e.g. a description that expands a lot in the target language) can
-        // make panelText far taller than the screen -- without this clamp the modal just grew past
-        // screen bounds with no scrollbar. Matches vanilla ViewQuestPanel#addWidgets' own clamp
-        // (this.parent.height - 10), just measured from panelText's actual bottom edge since this
-        // mixin's layout puts panelText directly under `this` rather than under panelContent.
-        // ModalPanel/Panel already support scrolling overflowed content (Panel.movePanelScroll),
-        // so clamping height here is what turns that into a working scrollbar.
-        int contentBottom = this.panelText.posY + this.panelText.height;
-        this.setHeight(Math.min(contentBottom, this.parent.height - 10));
+        this.panelText.setPosAndSize(3, 16 + height + 12, textWidth, 0);
+        this.panelText.setHeight(this.panelText.align(new WidgetLayout.Vertical(0, 1, 2)));
+
+        // Exactly FTB's own layout (ViewQuestPanel#addWidgets): modal height from panelContent's
+        // content height, then panelContent -- which is panelText's parent and the panel that
+        // actually SCROLLS -- sized to the modal. The old code measured panelText.posY+height as if
+        // panelText sat directly under the modal (it doesn't), never resized panelContent, and
+        // clamped the scroll on the modal instead of panelContent: the visible area and the scroll
+        // range drifted apart, leaving a big empty band under translated text and a wheel that
+        // stopped before the bottom of a quest translated while scrolling.
+        // panelContent caches its content height (see PanelAccessor) -- reset it so the grown text
+        // is actually counted; same for the modal's own cache.
+        ((PanelAccessor) (Object) this.panelContent).microdaery$setContentHeight(-1);
+        ((PanelAccessor) (Object) this.panelContent).microdaery$setContentWidth(-1);
+        ((PanelAccessor) (Object) this).microdaery$setContentHeight(-1);
+        ((PanelAccessor) (Object) this).microdaery$setContentWidth(-1);
+        this.setHeight(Math.min(this.panelContent.getContentHeight() + this.titleField.height + 12, this.parent.height - 10));
         this.setPos(this.posX, (this.parent.height - this.height) / 2);
+        this.panelContent.setHeight(this.height - 17);
         this.lastParentWidth = this.parent.width;
         this.lastParentHeight = this.parent.height;
         int iconSize = Math.min(16, this.titleField.height + 2);
@@ -227,11 +237,15 @@ public abstract class ViewQuestPanelMixin extends ModalPanel {
         // E2: scrolling used to be locked (mouseScrolled cancelled + setScrollY(0) every
         // frame) until every paragraph was translated -- with RPM exhausted, a provider in
         // cooldown or no network that was "forever", so a long quest's lower half could
-        // never be read, not even in English. Scrolling now stays enabled; the only thing
-        // the lock protected against is a translation landing (or a parent resize) and changing the content
-        // height under the current scroll offset, so re-clamp it here (Panel.setScrollY
-        // itself doesn't clamp; movePanelScroll does the same clamp on each wheel tick).
-        setScrollY(Mth.clamp(getScrollY(), 0, Math.max(0, getContentHeight() - height)));
+        // never be read, not even in English. Scrolling stays enabled; a translation landing (or
+        // a parent resize) changes the content height under the current offset, so re-clamp it
+        // here -- on panelContent, the scroll container (Panel.setScrollY itself doesn't clamp;
+        // movePanelScroll does the same clamp on each wheel tick).
+        this.panelContent.setScrollY(Mth.clamp(this.panelContent.getScrollY(), 0,
+                Math.max(0, this.panelContent.getContentHeight() - this.panelContent.height)));
+        // In FTB's layout the modal itself never scrolls; an offset the old code path could leave
+        // on it would shift the whole panel (title included) inside its own frame.
+        setScrollY(0);
     }
 
     @Inject(method = "draw", at = @At("HEAD"))

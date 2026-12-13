@@ -66,6 +66,8 @@ public class TranslatorAdvancedConfigScreen extends OptionsSubScreen {
                 v -> pending.enableIcon = v));
         list.addSmall(label(P + "pretranslate_containers"), toggle(P + "pretranslate_containers",
                 pending.enablePretranslateContainers, v -> pending.enablePretranslateContainers = v));
+        list.addSmall(label(P + "batch_translation"), toggle(P + "batch_translation",
+                pending.enableBatchTranslation, v -> pending.enableBatchTranslation = v));
 
         boolean promptIsBuiltin = PromptTemplates.isBlankOrLegacyDefault(pending.prompt);
         list.addSmall(label(P + "custom_prompt"),
